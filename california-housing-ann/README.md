@@ -1,99 +1,56 @@
-# California Housing Price Prediction with a Tuned ANN
+# California housing prices with a tuned neural network
 
-A regression project that predicts median house values in California using a neural network built with TensorFlow/Keras. The network architecture is tuned with Keras Tuner (Hyperband) and compared against classical baselines, with thorough diagnostics.
+> **Learning project.** Tunes a small network for tabular regression and checks whether it beats simpler models. It does not beat a random forest.
 
-**Test R²: 0.7322** | **RMSE: 0.5924** | **MAE: 0.4162** (target is in units of $100,000)
+**Notebook:** [housing_ANN_improved.ipynb](housing_ANN_improved.ipynb)
 
-## Overview
+## Data
 
-The notebook walks through a complete regression workflow:
+California Housing (1990 census): 20,640 districts, 8 numeric features, no missing values. scikit-learn downloads it on first use. The target is the median house value in units of $100,000, capped at 5.0.
 
-1. Load and explore the data (health checks, correlation heatmap, target distribution)
-2. Split the data and scale features (scaler fit on the training set only, to avoid leakage)
-3. Train baseline models for comparison
-4. Tune an ANN with Hyperband
-5. Evaluate with a wide set of regression metrics
-6. Run residual diagnostics and permutation feature importance
+## Method
 
-## Dataset
+1. Split into 64% training, 16% validation and 20% test.
+2. Fit the scaler on the training set only.
+3. Fit three baselines on the same training rows.
+4. Tune depth, width, activation, L2, dropout and learning rate with Keras Tuner Hyperband (90 trials), using the validation set.
+5. Retrain the best configuration with early stopping, then compare all models once on the test set.
+6. Check residuals and permutation importance.
 
-- **California Housing**, loaded with `sklearn.datasets.fetch_california_housing` (no manual download needed)
-- 20,640 samples, 8 features, no missing values
-- Features: `MedInc`, `HouseAge`, `AveRooms`, `AveBedrms`, `Population`, `AveOccup`, `Latitude`, `Longitude`
-- Target: `MedHouseVal`, median house value in $100,000s (range 0.15 to 5.00). Values are capped at 5.0, which limits the achievable accuracy.
-- 80/20 train/test split (16,512 / 4,128) with `random_state=42`
-
-## Model
-
-Hyperband searched over the number of layers (1–4), units per layer, activation (ReLU / Leaky ReLU / ELU), L2 strength, dropout rate and learning rate (90 trials, up to 60 epochs each).
-
-Best configuration found:
-
-| Setting | Value |
-|---------|-------|
-| Hidden layers | 2 (12 and 32 units) |
-| Activation | ELU |
-| L2 regularization | about 5.9e-6 |
-| Dropout | 0.0 |
-| Learning rate | about 0.0033 |
-
-Each hidden layer is followed by batch normalization, and the output is a single linear unit. The final model was trained with Adam, MSE loss, batch size 10, and EarlyStopping / ReduceLROnPlateau / ModelCheckpoint callbacks (best weights from epoch 5, saved as `best_ann_model.keras`).
+Best configuration: 3 hidden layers (12, 4 and 4 units), ReLU, dropout 0.1, L2 4.3e-5, learning rate 0.006.
 
 ## Results
 
-Model comparison on the test set:
+Measured on 4,128 test districts (one run, seed 42). RMSE and MAE are in units of $100,000:
 
 | Model | R² | RMSE | MAE |
-|-------|-----|------|-----|
-| Random Forest | 0.8064 | 0.5036 | 0.3267 |
-| **Tuned ANN** | **0.7322** | **0.5924** | **0.4162** |
-| Linear Regression | 0.5758 | 0.7456 | 0.5332 |
-| Mean baseline | -0.0002 | 1.1449 | 0.9061 |
+|---|---|---|---|
+| **Random forest** | **0.800** | **0.512** | **0.334** |
+| Tuned ANN | 0.735 | 0.589 | 0.424 |
+| Linear regression | 0.577 | 0.745 | 0.534 |
+| Mean of the training target | 0.000 | 1.145 | 0.905 |
 
-Additional metrics for the ANN: adjusted R² 0.7317, MAPE 24.43%, median absolute error 0.2969, Pearson r 0.859.
+![Actual versus predicted prices, residuals and a Q-Q plot for the tuned ANN](../assets/california-housing-residuals.png)
 
-**Key takeaways**
+- Latitude, longitude and median income matter most to the network.
+- The vertical line at 5.0 in the first plot is the price cap. The network underestimates many of these districts.
+- The network rarely predicts below about $80,000, so it overestimates the cheapest districts.
 
-- The tuned ANN clearly beats linear regression, but the **Random Forest is still better** on this tabular dataset. This is common for small tabular data.
-- Residuals are right-skewed (skewness 1.12) with heavy tails, so the model makes some large errors, partly due to the capped target values.
-- Permutation importance shows that **Latitude, Longitude and MedInc** matter most, meaning location and income drive the predictions. `Population` matters least.
+The earlier version reported R² 0.732 for the network, but it tuned and stopped training on the test set. It also trained on 80% of the data instead of 64%, so the two results are not directly comparable.
 
-## Getting Started
+## Run
 
-### Requirements
-
-- Python 3.9+
-- tensorflow
-- keras-tuner
-- scikit-learn
-- pandas, numpy, scipy
-- matplotlib, seaborn
-- jupyter
+Install the repository first (see the [main README](../README.md#installation)), then from this folder:
 
 ```bash
-pip install tensorflow keras-tuner scikit-learn pandas numpy scipy matplotlib seaborn jupyter
-```
-
-### Run
-
-```bash
-git clone <your-repo-url>
-cd housing_ANN_improved
 jupyter notebook housing_ANN_improved.ipynb
 ```
 
-Run the cells from top to bottom. The dataset downloads automatically. The Hyperband search creates a `kt_dir/` folder; you can add it (and `*.keras` files) to `.gitignore`.
+The search writes its state to `kt_dir/`, which Git ignores.
 
-## Project Structure
+## Limitations
 
-```
-housing_ANN_improved/
-├── housing_ANN_improved.ipynb
-└── README.md
-```
-
-## Notes and Possible Improvements
-
-- The test set is also used as the validation set during tuning and early stopping, so the reported test metrics may be slightly optimistic. A separate validation split would give a cleaner estimate.
-- Try gradient boosting (XGBoost / LightGBM), which usually does very well on this dataset.
-- Engineer features such as rooms per household or distance to major cities.
+- The search allows at most 32 units per layer. Larger networks were not tried.
+- A random split ignores geography: neighbouring districts can fall in both training and test sets, which makes every score here somewhat optimistic for new regions.
+- Prices are from 1990 and must not be used for real valuations.
+- Results come from a single split and seed.

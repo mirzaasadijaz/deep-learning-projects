@@ -1,93 +1,43 @@
-# MNIST Handwritten Digit Classification with an ANN
+# MNIST with a fully connected network
 
-A simple fully connected neural network (multi-layer perceptron) built with TensorFlow/Keras that classifies handwritten digits (0–9) from the MNIST dataset.
+> **Learning project.** A first neural network for image classification, and the reference point for the [CNN project](../mnist-cnn/).
 
-**Test accuracy: 97.40%**
+**Notebook:** [MNIST_ANN.ipynb](MNIST_ANN.ipynb)
 
-## Overview
+## Data
 
-This project is a baseline for image classification. Each 28×28 grayscale image is flattened into a vector and passed through dense layers. It is also a useful reference point for the [MNIST CNN project](../MNIST_CNN), which uses convolutional layers on the same dataset.
+MNIST: 60,000 training and 10,000 test images of handwritten digits (28×28, grayscale). Keras downloads it on first use. Pixels are scaled to [0, 1].
 
-## Dataset
+## Method
 
-- **MNIST**, loaded directly with `keras.datasets.mnist` (no manual download needed)
-- 60,000 training images and 10,000 test images, 28×28 grayscale, 10 classes (digits 0–9)
-- Pixel values are scaled to the range [0, 1]
+Flatten → Dense(128, ReLU) → Dropout(0.2) → Dense(32, ReLU) → Dropout(0.2) → Dense(10, softmax), 104,938 parameters in total.
 
-## Model Architecture
-
-| Layer | Details |
-|-------|---------|
-| Flatten | 28×28 → 784 |
-| Dense | 128 units, ReLU |
-| Dropout | 0.2 |
-| Dense | 32 units, ReLU |
-| Dropout | 0.2 |
-| Dense | 10 units, Softmax |
-
-Total parameters: **104,938** (all trainable)
-
-## Training Setup
-
-- **Loss:** sparse categorical cross-entropy
-- **Optimizer:** Adam
-- **Batch size:** 10
-- **Validation:** 20% of the training set (`validation_split=0.2`)
-- **Early stopping:** monitors `val_loss`, patience 5 (training stopped at epoch 10)
+Training uses Adam, batch size 64 and early stopping on the last 20% of the training set, with the best weights restored. The test set is used only for the final evaluation.
 
 ## Results
 
-Evaluated on the 10,000-image test set:
+Measured on the 10,000 test images (one run, seed 42):
 
-| Metric | Value |
-|--------|-------|
-| Accuracy | 0.9740 |
-| Precision (macro) | 0.9739 |
-| Recall (macro) | 0.9735 |
-| F1 score (macro) | 0.9736 |
-| ROC-AUC (one-vs-rest) | 0.9994 |
-| PR-AUC | 0.9960 |
-| Matthews correlation coefficient | 0.9711 |
+| Model | Test accuracy |
+|---|---|
+| **ANN** | **97.92%** |
+| Logistic regression (first 10,000 training images) | 90.42% |
+| Always the most common digit | 11.35% |
 
-The notebook also plots training/validation loss and accuracy curves and a confusion matrix.
+Macro F1 is 0.9791 and the Matthews correlation coefficient is 0.9769. The notebook also has training curves, a confusion matrix and the most confident mistakes.
 
-## Getting Started
+The earlier version reported 97.40%, with batch size 10 and the weights from the last epoch instead of the best one.
 
-### Requirements
+## Run
 
-- Python 3.9+
-- tensorflow
-- numpy
-- matplotlib
-- scikit-learn
-- jupyter
+Install the repository first (see the [main README](../README.md#installation)), then from this folder:
 
 ```bash
-pip install tensorflow numpy matplotlib scikit-learn jupyter
-```
-
-### Run
-
-```bash
-git clone <your-repo-url>
-cd MNIST_ANN
 jupyter notebook MNIST_ANN.ipynb
 ```
 
-Run the cells from top to bottom. MNIST is downloaded automatically on first run.
+## Limitations
 
-## Project Structure
-
-```
-MNIST_ANN/
-├── MNIST_ANN.ipynb
-└── README.md
-```
-
-## Possible Improvements
-
-- Use a CNN, which typically reaches about 99%+ on MNIST (see the MNIST CNN project)
-- Add data augmentation
-- Use a larger batch size to speed up training (batch size 10 is slow)
-
-
+- Flattening discards the 2-D structure of the image, which is why the CNN does better.
+- Results come from a single seed.
+- Accuracy on real photos of handwriting was not measured and will be lower.
