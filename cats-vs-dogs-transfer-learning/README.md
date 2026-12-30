@@ -1,107 +1,65 @@
-# Cats vs Dogs Binary Classification with Transfer Learning
+# Cats vs dogs with transfer learning
 
-A binary image classifier built with TensorFlow/Keras that tells cats from dogs using **transfer learning** with a pretrained **MobileNetV2** network, trained in two phases: feature extraction, then fine-tuning.
+> **Learning project.** Reuses MobileNetV2, pretrained on ImageNet, in two phases: feature extraction, then fine-tuning.
 
-**Validation accuracy: 98.44%**
+**Notebook:** [cats_dogs_binary.ipynb](cats_dogs_binary.ipynb)
 
-## Overview
+## Data
 
-Instead of training a CNN from scratch, this project reuses MobileNetV2 (pretrained on ImageNet) as a feature extractor and trains a small classification head on top. The top 30 layers of the base network are then unfrozen and fine-tuned at a very low learning rate for a further accuracy gain.
+Microsoft Cats vs Dogs has about 25,000 photos in two balanced classes. It is not included here because of its size.
 
-## Dataset
-
-- **Microsoft Cats vs Dogs** from Kaggle (`kagglecatsanddogs_3367a` / `PetImages`)
-- 23,390 images used in total, in two classes (Cat = 0, Dog = 1)
-- 80/20 split: 18,712 training images and 4,678 validation images (`seed=123`)
-- Images are resized to 160×160
-- A cleaning step removes corrupt or non-JFIF files (0 were found in this run)
-
-### Getting the data
-
-1. Download the Microsoft "Cats and Dogs" dataset (`kagglecatsanddogs_3367a`) from Kaggle
-2. Extract it so the folder structure is:
+1. Download [kagglecatsanddogs_5340.zip](https://download.microsoft.com/download/3/E/1/3E1C3F21-ECDB-4869-8368-6DEBA77B919F/kagglecatsanddogs_5340.zip) (about 800 MB).
+2. Extract it into a `datasets/` folder here, so that the layout is:
 
 ```
-datasets/
-└── archive/
-    └── kagglecatsanddogs_3367a/
-        └── PetImages/
-            ├── Cat/
-            └── Dog/
+cats-vs-dogs-transfer-learning/
+└── datasets/
+    └── PetImages/
+        ├── Cat/
+        └── Dog/
 ```
 
-The dataset is not included in this repository because of its size. If your folder layout differs, change `data_dir` at the top of the notebook.
+If you already have the older layout (`datasets/archive/kagglecatsanddogs_3367a/PetImages`), change `DATA_DIR` in the first code cell instead.
 
-## Model Architecture
+The notebook moves files that are not valid JPEGs to `datasets/quarantine`. It never deletes your data. In the recorded run it moved 233 files.
 
-| Stage | Details |
-|-------|---------|
-| Input | 160×160×3 |
-| Augmentation | RandomFlip (horizontal), RandomRotation(0.1), RandomZoom(0.1) |
-| Preprocessing | MobileNetV2 `preprocess_input` (scales to [-1, 1]) |
-| Base model | MobileNetV2 (ImageNet weights, no top) |
-| Head | GlobalAveragePooling → Dropout(0.3) → Dense(1, sigmoid) |
+## Method
 
-- Total parameters: 2,259,265, of which only **1,281** are trainable in phase 1
-- Uses a single sigmoid output for binary classification
-
-## Training Setup
-
-**Phase 1: train the head (base frozen)**
-- Adam, learning rate 1e-3, binary cross-entropy
-- Up to 15 epochs with EarlyStopping (patience 5); stopped at epoch 12
-- Validation accuracy reached about 98.0%
-
-**Phase 2: fine-tuning**
-- Last 30 layers of MobileNetV2 unfrozen
-- Adam, learning rate 1e-5
-- Trained for 10 more epochs (epochs 13–22)
-- Best model saved with ModelCheckpoint (`best_cat_dog.keras`)
+- **Split:** 80% training, 10% validation, 10% test, stratified by class (19,815 / 2,477 / 2,477 images).
+- **Network:** augmentation → MobileNetV2 at 160×160 → global average pooling → dropout 0.3 → one sigmoid unit. 2,259,265 parameters in total.
+- **Phase 1:** 5 epochs training only the new head (1,281 parameters), learning rate 1e-3.
+- **Phase 2:** 5 epochs with the last 30 layers unfrozen, learning rate 1e-5.
+- The checkpoint with the lowest validation loss is evaluated once on the test set.
 
 ## Results
 
-| Stage | Validation accuracy |
-|-------|--------------------|
-| After phase 1 (frozen base) | about 98.0% |
-| After phase 2 (fine-tuned) | **98.44%** (val loss 0.0473) |
+Measured on 2,477 test images (one run, seed 42):
 
-The notebook plots accuracy and loss across both phases.
+| Metric | Value |
+|---|---|
+| **Accuracy** | **98.99%** |
+| Recall, cats | 99.52% |
+| Recall, dogs | 98.46% |
+| ROC-AUC | 0.999 |
+| Baseline: always the most common class | 50.10% |
 
-## Getting Started
+Fine-tuning lowered the best validation loss from 0.0435 to 0.0359. The best validation accuracy was 98.71% in both phases.
 
-### Requirements
+The earlier version reported 98.44% on a validation set that was also used to choose the best epoch. It had no test set, and its cleaning step permanently deleted images, including valid ones without a JFIF header.
 
-- Python 3.9+
-- tensorflow
-- matplotlib
-- jupyter
+## Run
 
-```bash
-pip install tensorflow matplotlib jupyter
-```
-
-### Run
+Install the repository first (see the [main README](../README.md#installation)), then from this folder:
 
 ```bash
-git clone <your-repo-url>
-cd cats_dogs_binary
 jupyter notebook cats_dogs_binary.ipynb
 ```
 
-Run the cells from top to bottom after placing the dataset as described above. Each epoch took about 4 to 5 minutes on CPU, so a GPU is recommended if available.
+Expect 3 to 4 minutes per epoch on a 4-core CPU. To classify your own photo, save it as `datasets/my_photo.jpg` and run the last code cell.
 
-## Project Structure
+## Limitations
 
-```
-cats_dogs_binary/
-├── cats_dogs_binary.ipynb
-├── datasets/            # not included: download from Kaggle
-└── README.md
-```
-
-## Possible Improvements
-
-- Add a test-set evaluation with a confusion matrix and precision/recall
-- Try a larger backbone (EfficientNet, ResNet) or higher resolution
-- Add a prediction cell for classifying your own photos
-- Export the model for deployment (TFLite or a small web app)
+- ImageNet already includes many cat and dog breeds, so the task is easy for this pretrained network.
+- The dataset contains a few exact duplicate photos. Nine groups span the test set and another split, which can affect the accuracy by about 0.4 percentage points at most.
+- The model always answers cat or dog, whatever the photo shows.
+- Results come from a single split and seed.

@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dl-utils"
+version = "0.1.0"
+description = "Shared helpers for a collection of educational TensorFlow/Keras notebooks"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "tensorflow>=2.20,<2.23",
+    # TensorFlow 2.22 fails to import with NumPy 2.6; 2.4 is the newest version tested here.
+    "numpy>=2.1,<2.5",
+    "keras-tuner>=1.4.7",
+    # Imported by keras-tuner at search time; recent TensorFlow versions do not install it.
+    "tensorboard>=2.20",
+    # The CIFAR-10 baseline uses the "C" parameter, which scikit-learn 1.14 removes.
+    "scikit-learn>=1.5,<1.14",
+    "pandas>=2.2",
+    "scipy>=1.14",
+    "matplotlib>=3.9",
+    "seaborn>=0.13",
+    "pillow>=10.4",
+    "jupyter>=1.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["*.ipynb"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

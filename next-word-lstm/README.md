@@ -1,125 +1,57 @@
-# Next Word Predictor (LSTM) — Trained on Kafka's *Metamorphosis*
+# Next-word prediction with an LSTM
 
-A next-word prediction and text generation model built with **TensorFlow/Keras**. It is trained on Franz Kafka's *The Metamorphosis* (Project Gutenberg) and uses an **Embedding + LSTM** network to predict the next word in a sentence, then chains predictions together to generate new text.
+> **Learning project.** A small word-level language model, trained on one short book to study sequence models, data leakage and overfitting.
 
-## Example
+**Notebook:** [Next_Word_Predictor.ipynb](Next_Word_Predictor.ipynb)
 
-**Seed text:** `Gregor woke up and`
-**Words generated:** 30
+## Data
 
-```
-Gregor woke up and had to himself the chief clerk s firm footsteps in his highly
-polished boots running while job would have to rush like now she would have a loud
-filled it
-```
+*Metamorphosis* by Franz Kafka, translated by David Wyllie, from [Project Gutenberg eBook 5200](https://www.gutenberg.org/ebooks/5200). The notebook downloads the text on first use.
 
-The output picks up Kafka's vocabulary and phrasing, but it is not grammatically coherent. See [Limitations](#limitations).
+The English translation is copyrighted. Its Gutenberg file says "This is a COPYRIGHTED Project Gutenberg eBook" and contains the terms of use, so the text is not included in this repository.
 
-## How It Works
+## Method
 
-1. **Load data** – Downloads the book text from Project Gutenberg using `tf.keras.utils.get_file`.
-2. **Clean text** – Strips the Gutenberg header/footer, removes `\r`, lowercases, and splits into lines.
-3. **Tokenize** – Keras `Tokenizer` with a custom punctuation filter builds the vocabulary (2,643 unique words).
-4. **Build n-gram sequences** – For each line, every prefix becomes a training sample (e.g. `[53, 151]`, `[53, 151, 57]`, ...), giving **20,550 sequences**.
-5. **Pad** – Sequences are pre-padded to the max length (18).
-6. **Split inputs/labels** – `X` = all tokens except the last, `y` = the last token (one-hot encoded over 2,644 classes).
-7. **Train** – Embedding → LSTM → Softmax classifier.
-8. **Generate** – Repeatedly predict the most likely next word (`argmax`) and append it to the seed text.
-
-## Model Architecture
-
-| Layer | Output Shape | Params |
-|---|---|---|
-| Input | (None, 17) | 0 |
-| Embedding (dim = 100) | (None, 17, 100) | 264,400 |
-| LSTM (150 units) | (None, 150) | 150,600 |
-| Dense (softmax, 2644) | (None, 2644) | 399,244 |
-| **Total** | | **814,244** |
-
-- **Loss:** categorical cross-entropy
-- **Optimizer:** Adam
-- **Metrics:** accuracy, precision, recall, AUC
-- **Callbacks:** `EarlyStopping`, `ModelCheckpoint` (saves `best_kafka_predictor.keras`), `ReduceLROnPlateau`
+1. Remove the Gutenberg licence text and convert to lower case.
+2. Split the book's lines in order: 80% training, 10% validation, 10% test.
+3. Build the vocabulary (2,314 entries) from the training lines only.
+4. Turn each line into (previous words, next word) pairs, separately for each split.
+5. Train Embedding(100) → LSTM(150) → Dropout(0.3) → softmax, with early stopping on validation loss.
+6. Compare with two baselines, then generate text at several temperatures.
 
 ## Results
 
-After 100 epochs, on the **training data**:
+Next-word accuracy on the last 10% of the book (1,992 examples, one run, seed 42):
 
-| Metric | Value |
+| Model | Test accuracy |
 |---|---|
-| Accuracy | ~92.5% |
-| Precision | ~0.97 |
-| Recall | ~0.91 |
-| AUC | ~0.9999 |
-| Loss | ~0.23 |
+| **Bigram counts** (most frequent word after the previous one) | **11.95%** |
+| LSTM | 9.34% (23.8% top-5) |
+| Always the most common word | 5.62% |
 
-> These are training metrics only (no validation split). See the note below.
+**The LSTM does not beat the bigram model.** With about 16,400 training examples and 731,000 parameters, it starts to overfit after five epochs. 8.4% of the test words never occur in the training text, so no model here can get them right.
 
-## Getting Started
+### Why this differs from the earlier version
 
-### Requirements
+An earlier version reported about 92.5% accuracy. That was measured on the training text after 100 epochs, with no held-out data, so it showed memorisation. Its early stopping and checkpointing also never worked, because they monitored validation metrics that did not exist.
 
-- Python 3.9+
-- TensorFlow 2.x
-- NumPy
+## Run
+
+Install the repository first (see the [main README](../README.md#installation)), then from this folder:
 
 ```bash
-pip install tensorflow numpy
-```
-
-### Run
-
-```bash
-git clone https://github.com/<your-username>/<your-repo>.git
-cd <your-repo>
 jupyter notebook Next_Word_Predictor.ipynb
 ```
 
-Run all cells in order. The dataset downloads automatically, so an internet connection is needed on the first run.
-
-### Generate your own text
-
-Edit the last cell of the notebook:
+To generate your own text, change the last code cell:
 
 ```python
-user_starting_text = "Gregor woke up and"
-user_word_count = 30
-
-final_story = generate_kafka_text(
-    seed_text=user_starting_text,
-    next_words=user_word_count,
-    model=model,
-    tokenizer=tokenizer,
-    max_sequence_len=18
-)
-print(final_story)
-```
-
-## Project Structure
-
-```
-.
-├── Next_Word_Predictor.ipynb   # Full pipeline: data prep, training, generation
-├── best_kafka_predictor.keras  # Saved model checkpoint (created after training)
-└── README.md
+print(generate_text("Gregor woke up and", n_words=30, temperature=0.7))
 ```
 
 ## Limitations
 
-- **Overfitting:** The model is trained and evaluated on the same data (no validation set), so the ~92% accuracy reflects memorization of a small book rather than real generalization.
-- **Inactive callbacks:** `EarlyStopping`, `ModelCheckpoint`, and `ReduceLROnPlateau` monitor `val_accuracy` / `val_loss`, which don't exist without validation data. Keras warns about this, and the checkpoint saves every epoch instead of only the best one.
-- **Greedy decoding:** Always choosing the top word (`argmax`) can produce repetitive or odd text. Sampling with temperature would give more varied output.
-- **Small corpus:** One short book (~120k characters) limits the vocabulary and quality of generated text.
-- **Hard-coded sizes:** The vocabulary size (2644) and sequence length (17/18) are fixed in the code and should be derived from `total_words` and `max_sequence_len` if the dataset changes.
-
-## Ideas for Improvement
-
-- Add `validation_split=0.2` in `model.fit` so the callbacks work properly
-- Add `Dropout` (already imported) and/or stack another LSTM or Bidirectional LSTM layer
-- Use temperature or top-k sampling for generation
-- Try pretrained embeddings (GloVe, Word2Vec)
-- Train on a larger corpus, or move to a Transformer-based model
-
-## Data Source
-
-Text from [Project Gutenberg](https://www.gutenberg.org/ebooks/5200) — *Metamorphosis* by Franz Kafka (public domain).
+- One short book is far too little data for a useful language model. The generated text is not coherent.
+- The model sees at most 17 previous words and only within one printed line, so it never learns across line breaks.
+- The Keras `Tokenizer` is a legacy class. `TextVectorization` is the current replacement.
+- Generated text may repeat phrases from the copyrighted translation.

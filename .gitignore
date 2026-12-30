@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Datasets (download instructions are in each project README)
+datasets/
+data/
+
+# Generated model artifacts and tuner state
+*.keras
+*.h5
+*.weights.h5
+kt_dir/
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

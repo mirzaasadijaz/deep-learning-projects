@@ -1,103 +1,48 @@
-# MNIST Handwritten Digit Classification with a CNN
+# MNIST with a convolutional network
 
-A deep convolutional neural network built with TensorFlow/Keras that classifies handwritten digits (0–9) from the MNIST dataset, using modern training techniques such as batch normalization, label smoothing, AdamW and cosine learning-rate decay.
+> **Learning project.** Uses convolution, augmentation, label smoothing, AdamW and cosine learning-rate decay on the same test set as the [fully connected network](../mnist-ann/).
 
-**Test accuracy: 99.25%**
+**Notebook:** [MNIST_CNN.ipynb](MNIST_CNN.ipynb)
 
-## Overview
+## Data
 
-This project improves on the [MNIST ANN baseline](../MNIST_ANN) (97.40%) by using convolutional layers that learn spatial features directly from the images. It also includes a section for predicting your own handwritten digit image.
+MNIST: 60,000 training and 10,000 test images of handwritten digits (28×28, grayscale). Keras downloads it on first use. Pixels are scaled to [0, 1].
 
-## Dataset
+## Method
 
-- **MNIST**, loaded directly with `keras.datasets.mnist` (no manual download needed)
-- 60,000 training images and 10,000 test images, 28×28 grayscale, 10 classes
-- Pixel values are scaled to [0, 1]
-
-## Model Architecture
-
-Three convolutional blocks followed by a small classifier head:
-
-| Block | Layers |
-|-------|--------|
-| Augmentation | RandomRotation(0.05), RandomZoom(0.1) |
-| Block 1 | 2 × Conv2D(32, 3×3) + BatchNorm → MaxPool → Dropout(0.2) |
-| Block 2 | 2 × Conv2D(64, 3×3) + BatchNorm → MaxPool → Dropout(0.3) |
-| Block 3 | 2 × Conv2D(128, 3×3) + BatchNorm → MaxPool → Dropout(0.4) |
-| Head | Flatten → Dense(128) + BatchNorm → Dropout(0.5) → Dense(10, logits) |
-
-- Activation: Leaky ReLU with He-normal initialization
-- L2 regularization (1e-4) on all convolutional and dense kernels
-- Horizontal flip is deliberately **not** used, since flipping digits changes their meaning
-- Total parameters: **437,610** (436,458 trainable)
-
-## Training Setup
-
-- **Loss:** categorical cross-entropy (from logits) with label smoothing of 0.1
-- **Optimizer:** AdamW (weight decay 1e-4) with cosine-decay learning rate starting at 1e-3
-- **Batch size:** 32
-- **Validation:** 15% of the training set
-- **Callbacks:** EarlyStopping on `val_loss` (best weights restored) and ModelCheckpoint (saves `best_model_mnist.keras`)
-- Training stopped early after epoch 6; the best epoch was 5 (validation accuracy 99.33%)
-
-Note: the loss values look high (about 0.6) because label smoothing raises the minimum achievable loss. Use accuracy for comparison rather than the raw loss.
+- **Augmentation:** small rotations and zooms. No flips, because a flipped digit is not a valid digit.
+- **Network:** three blocks of two 3×3 convolutions (32, 64 and 128 filters) with batch normalization, max pooling and dropout, then Dense(128) and a 10-way output. 437,610 parameters in total.
+- **Training:** 12 epochs, batch size 128, label smoothing 0.1, validation on the last 15% of the training set. The test set is used only for the final evaluation.
 
 ## Results
 
-Evaluated on the 10,000-image test set:
+Measured on the 10,000 test images (one run, seed 42):
 
-| Metric | Value |
-|--------|-------|
-| Accuracy | 0.9925 |
-| Precision / Recall / F1 (macro) | 0.9925 each |
+| Model | Test accuracy | Errors |
+|---|---|---|
+| **CNN** | **99.44%** | 56 |
+| [Fully connected network](../mnist-ann/) | 97.92% | 208 |
 
-The notebook also reports ROC-AUC, PR-AUC, MCC, a full per-class classification report, a confusion matrix, and ROC / precision-recall curves.
+Macro F1 is 0.9944 and the Matthews correlation coefficient is 0.9938.
 
-## Predicting Your Own Digit
+![Ten test digits the CNN misclassified with high confidence](../assets/mnist-cnn-mistakes.png)
 
-The last cells load the saved model (`best_model_mnist.keras`) and classify a custom image:
+*The ten most confident mistakes. Several are hard to read even for a person.*
 
-1. Place your image next to the notebook (e.g. `download.jpg`)
-2. Set `image_path` to its filename
-3. Run the cell to get the predicted digit and confidence
+The earlier version reported 99.25%, with early stopping after 6 epochs. Its evaluation cell used functions that were never imported, so the notebook failed when run from top to bottom.
 
-For best results, match the MNIST format: a **white digit on a black background**, centered in the frame. Images that don't match this format can give low-confidence or wrong predictions.
+## Run
 
-## Getting Started
-
-### Requirements
-
-- Python 3.9+
-- tensorflow (2.16+ recommended)
-- numpy
-- matplotlib
-- scikit-learn
-- jupyter
+Install the repository first (see the [main README](../README.md#installation)), then from this folder:
 
 ```bash
-pip install tensorflow numpy matplotlib scikit-learn jupyter
-```
-
-### Run
-
-```bash
-git clone <your-repo-url>
-cd MNIST_CNN
 jupyter notebook MNIST_CNN.ipynb
 ```
 
-Run the cells from top to bottom. A GPU is helpful but not required (training took about 80 seconds per epoch on CPU).
+Expect 1 to 2 minutes per epoch on a 4-core CPU. To classify your own digit, save it as `datasets/digit.png` in this folder and run the last code cell. Dark digits on a light background are inverted automatically.
 
-## Project Structure
+## Limitations
 
-```
-MNIST_CNN/
-├── MNIST_CNN.ipynb
-└── README.md
-```
-
-## Possible Improvements
-
-- Train for more epochs with a higher early-stopping patience (the current patience is 1)
-- Ensemble several models
-- Add stronger augmentation such as small shifts and elastic distortions
+- Results come from a single seed. The best epoch was the last one, so longer training might still help a little.
+- Label smoothing makes the output probabilities unsuitable as confidence values.
+- Accuracy on real photos of handwriting was not measured and will be lower. In the earlier version, one custom image was predicted with only 23% confidence.
